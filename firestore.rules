@@ -1,0 +1,345 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything unless explicitly permitted
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isValidDateStr(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+        'uid', 'displayName', 'email', 'shopName', 'currency',
+        'lowStockThresholdDefault', 'nearExpiryDays', 'seededDemo',
+        'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'uid', 'displayName', 'email', 'shopName', 'currency',
+        'lowStockThresholdDefault', 'nearExpiryDays', 'seededDemo',
+        'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.uid)
+      && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+      && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+      && data.shopName is string && data.shopName.size() >= 1 && data.shopName.size() <= 100
+      && data.currency in ['USD', 'EUR', 'GBP', 'INR', 'CAD', 'AUD']
+      && data.lowStockThresholdDefault is number && data.lowStockThresholdDefault >= 0 && data.lowStockThresholdDefault <= 100000
+      && data.nearExpiryDays is number && data.nearExpiryDays >= 1 && data.nearExpiryDays <= 365
+      && data.seededDemo is bool
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll([
+        'ownerId', 'name', 'sku', 'category', 'unit', 'reorderLevel',
+        'unitPrice', 'costPrice', 'storageZone', 'notes', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'ownerId', 'name', 'sku', 'category', 'unit', 'reorderLevel',
+        'unitPrice', 'costPrice', 'storageZone', 'notes', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.ownerId)
+      && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+      && data.sku is string && data.sku.size() >= 1 && data.sku.size() <= 40
+      && data.category in [
+        'Produce', 'Dairy & Eggs', 'Meat & Seafood', 'Bakery',
+        'Beverages', 'Pantry & Dry Goods', 'Frozen', 'Condiments'
+      ]
+      && data.unit in ['kg', 'g', 'L', 'mL', 'pcs', 'boxes', 'packs']
+      && data.reorderLevel is number && data.reorderLevel >= 0 && data.reorderLevel <= 1000000
+      && data.unitPrice is number && data.unitPrice >= 0 && data.unitPrice <= 1000000
+      && data.costPrice is number && data.costPrice >= 0 && data.costPrice <= 1000000
+      && data.storageZone is string && data.storageZone.size() >= 1 && data.storageZone.size() <= 80
+      && data.notes is string && data.notes.size() <= 500
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidBatch(data) {
+      return data.keys().hasAll([
+        'ownerId', 'productId', 'productName', 'sku', 'category', 'unit',
+        'batchNumber', 'initialQuantity', 'remainingQuantity', 'expiryDate',
+        'receivedDate', 'supplier', 'unitCost', 'status', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'ownerId', 'productId', 'productName', 'sku', 'category', 'unit',
+        'batchNumber', 'initialQuantity', 'remainingQuantity', 'expiryDate',
+        'receivedDate', 'supplier', 'unitCost', 'status', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.ownerId)
+      && isValidId(data.productId)
+      && data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 120
+      && data.sku is string && data.sku.size() >= 1 && data.sku.size() <= 40
+      && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
+      && data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 20
+      && data.batchNumber is string && data.batchNumber.size() >= 1 && data.batchNumber.size() <= 40
+      && data.initialQuantity is number && data.initialQuantity > 0 && data.initialQuantity <= 1000000
+      && data.remainingQuantity is number && data.remainingQuantity >= 0 && data.remainingQuantity <= data.initialQuantity
+      && isValidDateStr(data.expiryDate)
+      && isValidDateStr(data.receivedDate)
+      && data.supplier is string && data.supplier.size() >= 1 && data.supplier.size() <= 100
+      && data.unitCost is number && data.unitCost >= 0 && data.unitCost <= 1000000
+      && data.status in ['active', 'depleted', 'expired', 'wasted']
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidMovement(data) {
+      return data.keys().hasAll([
+        'ownerId', 'productId', 'productName', 'sku', 'batchId', 'batchNumber',
+        'type', 'quantityDelta', 'quantityAbs', 'unit', 'reason', 'recordedBy',
+        'occurredDate', 'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'ownerId', 'productId', 'productName', 'sku', 'batchId', 'batchNumber',
+        'type', 'quantityDelta', 'quantityAbs', 'unit', 'reason', 'recordedBy',
+        'occurredDate', 'createdAt'
+      ])
+      && isValidId(data.ownerId)
+      && isValidId(data.productId)
+      && data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 120
+      && data.sku is string && data.sku.size() >= 1 && data.sku.size() <= 40
+      && isValidId(data.batchId)
+      && data.batchNumber is string && data.batchNumber.size() >= 1 && data.batchNumber.size() <= 40
+      && data.type in ['restock', 'sale', 'wastage', 'adjustment']
+      && data.quantityDelta is number && data.quantityDelta >= -1000000 && data.quantityDelta <= 1000000
+      && data.quantityAbs is number && data.quantityAbs > 0 && data.quantityAbs <= 1000000
+      && data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 20
+      && data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 200
+      && data.recordedBy is string && data.recordedBy.size() >= 1 && data.recordedBy.size() <= 100
+      && isValidDateStr(data.occurredDate)
+      && data.createdAt is timestamp;
+    }
+
+    function isValidSale(data) {
+      return data.keys().hasAll([
+        'ownerId', 'invoiceNumber', 'productId', 'productName', 'sku', 'category',
+        'batchId', 'batchNumber', 'quantity', 'unit', 'unitPrice', 'totalAmount',
+        'customerName', 'paymentMethod', 'soldDate', 'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'ownerId', 'invoiceNumber', 'productId', 'productName', 'sku', 'category',
+        'batchId', 'batchNumber', 'quantity', 'unit', 'unitPrice', 'totalAmount',
+        'customerName', 'paymentMethod', 'soldDate', 'createdAt'
+      ])
+      && isValidId(data.ownerId)
+      && data.invoiceNumber is string && data.invoiceNumber.size() >= 1 && data.invoiceNumber.size() <= 40
+      && isValidId(data.productId)
+      && data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 120
+      && data.sku is string && data.sku.size() >= 1 && data.sku.size() <= 40
+      && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
+      && isValidId(data.batchId)
+      && data.batchNumber is string && data.batchNumber.size() >= 1 && data.batchNumber.size() <= 40
+      && data.quantity is number && data.quantity > 0 && data.quantity <= 1000000
+      && data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 20
+      && data.unitPrice is number && data.unitPrice >= 0 && data.unitPrice <= 1000000
+      && data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 100000000
+      && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100
+      && data.paymentMethod in ['Card', 'Cash', 'Transfer', 'POS']
+      && isValidDateStr(data.soldDate)
+      && data.createdAt is timestamp;
+    }
+
+    function isValidWastage(data) {
+      return data.keys().hasAll([
+        'ownerId', 'productId', 'productName', 'sku', 'category', 'batchId',
+        'batchNumber', 'quantity', 'unit', 'estimatedLoss', 'reason', 'notes',
+        'wastedDate', 'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'ownerId', 'productId', 'productName', 'sku', 'category', 'batchId',
+        'batchNumber', 'quantity', 'unit', 'estimatedLoss', 'reason', 'notes',
+        'wastedDate', 'createdAt'
+      ])
+      && isValidId(data.ownerId)
+      && isValidId(data.productId)
+      && data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 120
+      && data.sku is string && data.sku.size() >= 1 && data.sku.size() <= 40
+      && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
+      && isValidId(data.batchId)
+      && data.batchNumber is string && data.batchNumber.size() >= 1 && data.batchNumber.size() <= 40
+      && data.quantity is number && data.quantity > 0 && data.quantity <= 1000000
+      && data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 20
+      && data.estimatedLoss is number && data.estimatedLoss >= 0 && data.estimatedLoss <= 100000000
+      && data.reason in ['Expired', 'Spoiled', 'Damaged', 'Overstock', 'Contaminated']
+      && data.notes is string && data.notes.size() <= 300
+      && isValidDateStr(data.wastedDate)
+      && data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll([
+        'ownerId', 'type', 'title', 'message', 'productId', 'batchId', 'read', 'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'ownerId', 'type', 'title', 'message', 'productId', 'batchId', 'read', 'createdAt'
+      ])
+      && isValidId(data.ownerId)
+      && data.type in ['expiry_urgent', 'expired', 'low_stock', 'out_of_stock', 'system']
+      && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+      && data.message is string && data.message.size() >= 1 && data.message.size() <= 300
+      && data.productId is string && data.productId.size() <= 128
+      && data.batchId is string && data.batchId.size() <= 128
+      && data.read is bool
+      && data.createdAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && userId == request.auth.uid;
+      allow list: if false;
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'shopName', 'currency', 'lowStockThresholdDefault',
+          'nearExpiryDays', 'seededDemo', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /products/{productId} {
+      allow get: if isSignedIn() && isValidId(productId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isSignedIn()
+        && isValidId(productId)
+        && isValidProduct(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(productId)
+        && existing().ownerId == request.auth.uid
+        && isValidProduct(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'sku', 'category', 'unit', 'reorderLevel',
+          'unitPrice', 'costPrice', 'storageZone', 'notes', 'updatedAt'
+        ]);
+      allow delete: if isSignedIn() && isValidId(productId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /batches/{batchId} {
+      allow get: if isSignedIn() && isValidId(batchId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isSignedIn()
+        && isValidId(batchId)
+        && isValidBatch(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/products/$(incoming().productId))
+        && getAfter(/databases/$(database)/documents/products/$(incoming().productId)).data.ownerId == request.auth.uid;
+      allow update: if isSignedIn()
+        && isValidId(batchId)
+        && existing().ownerId == request.auth.uid
+        && isValidBatch(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().productId == existing().productId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['remainingQuantity', 'status', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'batchNumber', 'initialQuantity', 'remainingQuantity', 'expiryDate',
+            'receivedDate', 'supplier', 'unitCost', 'status', 'updatedAt'
+          ])
+        );
+      allow delete: if isSignedIn() && isValidId(batchId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /movements/{movementId} {
+      allow get: if isSignedIn() && isValidId(movementId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isSignedIn()
+        && isValidId(movementId)
+        && isValidMovement(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/products/$(incoming().productId))
+        && getAfter(/databases/$(database)/documents/products/$(incoming().productId)).data.ownerId == request.auth.uid;
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(movementId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /sales/{saleId} {
+      allow get: if isSignedIn() && isValidId(saleId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isSignedIn()
+        && isValidId(saleId)
+        && isValidSale(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/products/$(incoming().productId))
+        && getAfter(/databases/$(database)/documents/products/$(incoming().productId)).data.ownerId == request.auth.uid;
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(saleId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /wastage/{wastageId} {
+      allow get: if isSignedIn() && isValidId(wastageId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isSignedIn()
+        && isValidId(wastageId)
+        && isValidWastage(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/products/$(incoming().productId))
+        && getAfter(/databases/$(database)/documents/products/$(incoming().productId)).data.ownerId == request.auth.uid;
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(wastageId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn() && isValidId(notificationId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isSignedIn()
+        && isValidId(notificationId)
+        && isValidNotification(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(notificationId)
+        && existing().ownerId == request.auth.uid
+        && isValidNotification(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+      allow delete: if isSignedIn() && isValidId(notificationId) && existing().ownerId == request.auth.uid;
+    }
+  }
+}

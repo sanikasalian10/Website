@@ -1,0 +1,6 @@
+{
+  "name": "FinSmart",
+  "description": "Smart Food Inventory and Expiry Tracking System",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
